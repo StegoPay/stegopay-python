@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Mapping
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __all__ = ["Client", "StegoPayError", "WebhookVerificationError", "verify_webhook", "is_paid"]
 
 
@@ -68,8 +68,13 @@ class Client:
                 parsed = json.loads(text)
             except ValueError:
                 parsed = text
-            detail = parsed.get("detail") if isinstance(parsed, dict) else None
-            raise StegoPayError(detail if isinstance(detail, str) else f"HTTP {e.code}", e.code, parsed) from None
+            msg = f"HTTP {e.code}"
+            if isinstance(parsed, dict):
+                for k in ("detail", "error"):
+                    if isinstance(parsed.get(k), str):
+                        msg = parsed[k]
+                        break
+            raise StegoPayError(msg, e.code, parsed) from None
 
 
 class _Payments:

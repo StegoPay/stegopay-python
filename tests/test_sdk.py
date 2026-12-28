@@ -73,3 +73,26 @@ def test_needs_key_and_url(monkeypatch):
         stegopay.Client(base_url="https://x")
     with pytest.raises(ValueError, match="base_url"):
         stegopay.Client(api_key="k")
+
+
+class _E(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.send_response(400)
+        self.end_headers()
+        self.wfile.write(b'{"error": "unknown asset"}')
+
+    def log_message(self, *a):
+        pass
+
+
+def test_errors_also_carry_the_engine_error_message():
+    srv = HTTPServer(("127.0.0.1", 0), _E)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        c = stegopay.Client("stego_test_k", f"http://127.0.0.1:{srv.server_port}")
+        with pytest.raises(stegopay.StegoPayError) as e:
+            c.payments.create(amount_usd="1.00")
+        assert e.value.status == 400 and str(e.value) == "unknown asset"
+    finally:
+        srv.shutdown()
