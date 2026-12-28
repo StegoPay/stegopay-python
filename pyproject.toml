@@ -11,5 +11,8 @@ license = "MIT"
 requires-python = ">=3.9"
 keywords = ["crypto", "payments", "checkout", "webhooks", "stegopay"]
 
+[project.urls]
+Repository = "https://github.com/StegoPay/sdk"
+
 [tool.setuptools]
 packages = ["stegopay"]
