@@ -1,0 +1,75 @@
+import json
+import pathlib
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pytest
+
+import stegopay
+
+V = json.loads((pathlib.Path(__file__).parents[2] / "fixtures" / "webhook-vectors.json").read_text())
+
+
+def test_verifies_engine_vectors():
+    for c in V["cases"]:
+        h = {"x-stego-timestamp": str(c["timestamp"]), "X-Stego-Signature": c["signature"]}
+        assert stegopay.verify_webhook(c["body"].encode(), h, V["secret"], now=c["timestamp"]) == json.loads(c["body"])
+
+
+def test_rejects_bad_webhooks():
+    c = V["cases"][0]
+    h = {"X-Stego-Timestamp": str(c["timestamp"]), "X-Stego-Signature": c["signature"]}
+    E = stegopay.WebhookVerificationError
+    with pytest.raises(E, match="does not match"):
+        stegopay.verify_webhook(c["body"].replace("49.99", "4999.00"), h, V["secret"], now=c["timestamp"])
+    with pytest.raises(E, match="too old"):
+        stegopay.verify_webhook(c["body"], h, V["secret"], now=c["timestamp"] + 301)
+    with pytest.raises(E, match="raw request body"):
+        stegopay.verify_webhook(json.loads(c["body"]), h, V["secret"], now=c["timestamp"])
+    with pytest.raises(E, match="missing X-Stego"):
+        stegopay.verify_webhook(c["body"], {}, V["secret"], now=c["timestamp"])
+    assert stegopay.is_paid({"type": "payment.paid_late"}) and not stegopay.is_paid({"type": "payment.expired"})
+
+
+class _H(BaseHTTPRequestHandler):
+    seen: list = []
+
+    def _go(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        _H.seen.append((self.command, self.path, self.headers.get("Authorization"), self.rfile.read(n)))
+        code, body = (200, {"payment_id": "pay_1"}) if self.command == "POST" else (404, {"detail": "no such payment"})
+        self.send_response(code)
+        self.end_headers()
+        self.wfile.write(json.dumps(body).encode())
+
+    do_GET = do_POST = _go
+
+    def log_message(self, *a):
+        pass
+
+
+def test_client_against_a_local_server():
+    srv = HTTPServer(("127.0.0.1", 0), _H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        c = stegopay.Client("stego_test_k", f"http://127.0.0.1:{srv.server_port}/")
+        assert c.test_mode
+        assert c.payments.create(amount_usd="49.99", order_id="o1") == {"payment_id": "pay_1"}
+        m, path, auth, body = _H.seen[-1]
+        assert (m, path, auth, json.loads(body)) == ("POST", "/v1/payments", "Bearer stego_test_k", {"amount_usd": "49.99", "order_id": "o1"})
+        with pytest.raises(stegopay.StegoPayError) as e:
+            c.payments.retrieve("pay/x")
+        assert e.value.status == 404 and str(e.value) == "no such payment" and _H.seen[-1][1] == "/v1/payments/pay%2Fx"
+        with pytest.raises(TypeError):
+            c.payments.create(amount_usd=49.99)
+    finally:
+        srv.shutdown()
+
+
+def test_needs_key_and_url(monkeypatch):
+    monkeypatch.delenv("STEGOPAY_API_KEY", raising=False)
+    monkeypatch.delenv("STEGOPAY_API_URL", raising=False)
+    with pytest.raises(ValueError, match="api_key"):
+        stegopay.Client(base_url="https://x")
+    with pytest.raises(ValueError, match="base_url"):
+        stegopay.Client(api_key="k")
