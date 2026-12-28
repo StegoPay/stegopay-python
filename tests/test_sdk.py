@@ -7,7 +7,7 @@ import pytest
 
 import stegopay
 
-V = json.loads((pathlib.Path(__file__).parents[2] / "fixtures" / "webhook-vectors.json").read_text())
+V = json.loads((pathlib.Path(__file__).parents[1] / "fixtures" / "webhook-vectors.json").read_text())
 
 
 def test_verifies_engine_vectors():
