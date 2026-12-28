@@ -1,7 +1,7 @@
 """StegoPay Python SDK: create crypto checkouts and verify webhooks. No dependencies.
 
     import stegopay
-    client = stegopay.Client()                      # STEGOPAY_API_KEY, STEGOPAY_API_URL
+    client = stegopay.Client()                      # STEGOPAY_API_KEY
     p = client.payments.create(amount_usd="49.99", order_id="order_1234")
     redirect(p["checkout_url"])
 
@@ -20,7 +20,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, Mapping
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
+DEFAULT_BASE_URL = "https://api.stegopay.com"  # used when neither base_url nor STEGOPAY_API_URL is set
 __all__ = ["Client", "StegoPayError", "WebhookVerificationError", "verify_webhook", "is_paid"]
 
 
@@ -37,11 +38,9 @@ class WebhookVerificationError(Exception):
 class Client:
     def __init__(self, api_key: str | None = None, base_url: str | None = None, timeout: float = 15):
         self.api_key = api_key or os.environ.get("STEGOPAY_API_KEY")
-        self.base_url = (base_url or os.environ.get("STEGOPAY_API_URL") or "").rstrip("/")
+        self.base_url = (base_url or os.environ.get("STEGOPAY_API_URL") or DEFAULT_BASE_URL).rstrip("/")
         if not self.api_key:
             raise ValueError("StegoPay: missing api_key (or STEGOPAY_API_KEY)")
-        if not self.base_url:
-            raise ValueError("StegoPay: missing base_url (or STEGOPAY_API_URL)")
         self.timeout = timeout
         self.payments = _Payments(self)
 

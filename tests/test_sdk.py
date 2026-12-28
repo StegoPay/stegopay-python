@@ -66,13 +66,17 @@ def test_client_against_a_local_server():
         srv.shutdown()
 
 
-def test_needs_key_and_url(monkeypatch):
+def test_needs_key_and_url_defaults(monkeypatch):
     monkeypatch.delenv("STEGOPAY_API_KEY", raising=False)
     monkeypatch.delenv("STEGOPAY_API_URL", raising=False)
     with pytest.raises(ValueError, match="api_key"):
         stegopay.Client(base_url="https://x")
-    with pytest.raises(ValueError, match="base_url"):
-        stegopay.Client(api_key="k")
+    assert stegopay.Client(api_key="k").base_url == "https://api.stegopay.com"
+    monkeypatch.setenv("STEGOPAY_API_URL", "")  # an empty line in .env counts as unset
+    assert stegopay.Client(api_key="k").base_url == "https://api.stegopay.com"
+    monkeypatch.setenv("STEGOPAY_API_URL", "https://env.example/")
+    assert stegopay.Client(api_key="k").base_url == "https://env.example"
+    assert stegopay.Client(api_key="k", base_url="https://opt.example").base_url == "https://opt.example"
 
 
 class _E(BaseHTTPRequestHandler):
