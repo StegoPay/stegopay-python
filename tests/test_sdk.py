@@ -62,6 +62,8 @@ def test_client_against_a_local_server():
         assert e.value.status == 404 and str(e.value) == "no such payment" and _H.seen[-1][1] == "/v1/payments/pay%2Fx"
         with pytest.raises(TypeError):
             c.payments.create(amount_usd=49.99)
+        c.payments.create(amount_usd="1.00", appearance={"accent": "#2340c7", "logo": None})
+        assert json.loads(_H.seen[-1][3]) == {"amount_usd": "1.00", "appearance": {"accent": "#2340c7", "logo": None}}
     finally:
         srv.shutdown()
 
