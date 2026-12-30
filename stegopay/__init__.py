@@ -20,7 +20,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Mapping
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 DEFAULT_BASE_URL = "https://api.stegopay.com"  # used when neither base_url nor STEGOPAY_API_URL is set
 __all__ = ["Client", "StegoPayError", "WebhookVerificationError", "verify_webhook", "is_paid"]
 
@@ -82,14 +82,18 @@ class _Payments:
 
     def create(self, *, amount_usd: str, order_id: str | None = None, description: str | None = None,
                success_url: str | None = None, cancel_url: str | None = None,
-               metadata: dict | None = None, assets: list[str] | None = None) -> dict:
+               metadata: dict | None = None, assets: list[str] | None = None,
+               appearance: dict | None = None) -> dict:
         """Create a hosted-checkout payment; send the customer to the returned checkout_url.
-        The same order_id and amount again returns the same payment (safe to retry)."""
+        The same order_id and amount again returns the same payment (safe to retry).
+
+        appearance changes how this checkout looks, on top of the design saved in the dashboard: logo (https URL),
+        accent and background ("#rrggbb"), theme, font, radius (0 to 24), layout and panel. None means the default."""
         if not isinstance(amount_usd, str):
             raise TypeError('amount_usd must be a string such as "49.99" (floats lose cents)')
         body = {k: v for k, v in dict(amount_usd=amount_usd, order_id=order_id, description=description,
                                       success_url=success_url, cancel_url=cancel_url, metadata=metadata,
-                                      assets=assets).items() if v is not None}
+                                      assets=assets, appearance=appearance).items() if v is not None}
         return self._c.request("POST", "/v1/payments", body)
 
     def retrieve(self, payment_id: str) -> dict:
